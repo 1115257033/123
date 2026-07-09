@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>六座面包车拼车预约</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", sans-serif;
+        }
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        .container {
+            background: #fff;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        }
+        h1 {
+            text-align: center;
+            color: #222;
+            margin-bottom: 24px;
+            font-size: 22px;
+        }
+        .form-item {
+            margin-bottom: 18px;
+        }
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #333;
+        }
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+        input:focus {
+            outline: none;
+            border-color: #4096ff;
+        }
+        /* 座位布局样式 2+2+2 */
+        .seat-wrap {
+            border: 1px solid #eee;
+            border-radius: 8px;
+            padding: 16px;
+            background: #fafafa;
+        }
+        .seat-row {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-bottom: 14px;
+        }
+        .seat-row:last-child {
+            margin-bottom: 0;
+        }
+        .seat {
+            width: 70px;
+            height: 70px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-weight: bold;
+            background: #e8f3ff;
+            border: 2px solid #4096ff;
+            transition: all 0.2s;
+        }
+        /* 司机专属座位 永久锁定灰色 */
+        .seat.driver {
+            background: #cccccc;
+            border-color: #999999;
+            color: #666;
+            cursor: not-allowed;
+        }
+        .seat.occupied {
+            background: #ffecec;
+            border-color: #f53f3f;
+            color: #f53f3f;
+            cursor: not-allowed;
+        }
+        .seat.selected {
+            background: #4096ff;
+            color: #fff;
+        }
+        .row-tip {
+            text-align: center;
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 4px;
+        }
+        .submit-btn {
+            width: 100%;
+            padding: 12px;
+            background: #4096ff;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 17px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        .submit-btn:active {
+            background: #2b7cd3;
+        }
+        .tip-text {
+            font-size: 13px;
+            color: #999;
+            margin-top: 6px;
+        }
+        /* 确认弹窗 */
+        .modal-mask {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+        }
+        .modal-box {
+            background: #fff;
+            width: 90%;
+            max-width: 420px;
+            border-radius: 10px;
+            padding: 22px;
+        }
+        .modal-box h3 {
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        .confirm-info p {
+            line-height: 2;
+            font-size: 15px;
+        }
+        .modal-btns {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        .modal-btn {
+            flex: 1;
+            padding: 10px;
+            border-radius: 6px;
+            border: none;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .cancel {
+            background: #eee;
+        }
+        .confirm {
+            background: #4096ff;
+            color: white;
+        }
+        .loading {
+            text-align: center;
+            color: #666;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>六座面包车拼车预约</h1>
+
+        <div class="form-item">
+            <label>乘客姓名</label>
+            <input type="text" id="userName" placeholder="请输入真实姓名">
+        </div>
+
+        <div class="form-item">
+            <label>联系电话</label>
+            <input type="tel" id="userPhone" placeholder="请输入11位手机号">
+        </div>
+
+        <div class="form-item">
+            <label>出行时间</label>
+            <input type="datetime-local" id="travelTime">
+        </div>
+
+        <div class="form-item">
+            <label>选择座位（6座 2+2+2布局，前排左为司机位不可选）</label>
+            <div class="loading" id="seatLoading">正在加载座位占用状态...</div>
+            <div class="seat-wrap" id="seatBox">
+                <div class="row-tip">前排（前排左为司机）</div>
+                <div class="seat-row">
+                    <!-- 司机位添加driver类永久锁定 -->
+                    <div class="seat driver" data-seat="前排左">司机位</div>
+                    <div class="seat" data-seat="前排右">前排右</div>
+                </div>
+                <div class="row-tip">中排（2座）</div>
+                <div class="seat-row">
+                    <div class="seat" data-seat="中排左">中排左</div>
+                    <div class="seat" data-seat="中排右">中排右</div>
+                </div>
+                <div class="row-tip">后排（2座）</div>
+                <div class="seat-row">
+                    <div class="seat" data-seat="后排左">后排左</div>
+                    <div class="seat" data-seat="后排右">后排右</div>
+                </div>
+            </div>
+            <div class="tip-text">灰色=司机位不可选，红色=已被预约，蓝色=可选座位</div>
+        </div>
+
+        <button class="submit-btn" id="submitBtn">提交预约</button>
+    </div>
+
+    <!-- 订单确认弹窗 -->
+    <div class="modal-mask" id="modalMask">
+        <div class="modal-box">
+            <h3>预约信息确认单</h3>
+            <div class="confirm-info" id="confirmContent"></div>
+            <div class="modal-btns">
+                <button class="modal-btn cancel" id="cancelModal">取消</button>
+                <button class="modal-btn confirm" id="sureSubmit">确认提交预约</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // 接口地址
+    const API_BASE = "https://quickform.cn/api/hjjsmo62vu";
+    const API_ALL = API_BASE + "/all"; // 获取全部订单
+    const DRIVER_SEAT = "前排左"; // 定义司机座位
+    let occupiedSeats = []; // 存储已被占用座位
+    let selectSeat = ""; // 当前选中座位
+
+    // DOM元素
+    const seatBox = document.getElementById("seatBox");
+    const seatLoading = document.getElementById("seatLoading");
+    const submitBtn = document.getElementById("submitBtn");
+    const modalMask = document.getElementById("modalMask");
+    const confirmContent = document.getElementById("confirmContent");
+    const cancelModal = document.getElementById("cancelModal");
+    const sureSubmit = document.getElementById("sureSubmit");
+
+    // 1. 获取所有订单，更新座位占用状态
+    async function refreshSeatStatus() {
+        try {
+            seatLoading.style.display = "block";
+            const res = await fetch(API_ALL);
+            const json = await res.json();
+            // 提取所有已预约座位
+            occupiedSeats = json.submissions.map(item => item.seat);
+            // 过滤掉司机位，防止后台数据异常占用司机位
+            occupiedSeats = occupiedSeats.filter(s => s !== DRIVER_SEAT);
+            // 刷新座位UI
+            renderSeatUI();
+        } catch (err) {
+            console.error("座位状态加载失败：", err);
+        } finally {
+            seatLoading.style.display = "none";
+        }
+    }
+
+    // 渲染座位状态
+    function renderSeatUI() {
+        const allSeatDom = document.querySelectorAll(".seat");
+        allSeatDom.forEach(seatDom => {
+            const seatName = seatDom.dataset.seat;
+            // 清除原有选中/占用样式，保留driver司机样式
+            seatDom.classList.remove("occupied", "selected");
+            // 司机位不做任何处理，永久灰色锁定
+            if (seatName === DRIVER_SEAT) return;
+            // 判断是否被乘客占用
+            if (occupiedSeats.includes(seatName)) {
+                seatDom.classList.add("occupied");
+            }
+            // 恢复用户选中状态（如果当前座位未被占用）
+            if (seatName === selectSeat && !occupiedSeats.includes(seatName)) {
+                seatDom.classList.add("selected");
+            }
+        })
+    }
+
+    // 座位点击事件
+    seatBox.addEventListener("click", function(e) {
+        const seatDom = e.target;
+        if (!seatDom.classList.contains("seat")) return;
+        const seatName = seatDom.dataset.seat;
+
+        // 拦截司机位点击
+        if (seatName === DRIVER_SEAT) {
+            alert("此位置为司机专属座位，乘客无法选择");
+            return;
+        }
+        // 已占用直接拦截
+        if (seatDom.classList.contains("occupied")) {
+            alert("该座位已被他人预约，请选择其他座位");
+            return;
+        }
+        // 切换选中
+        const allSeatDom = document.querySelectorAll(".seat");
+        allSeatDom.forEach(d => d.classList.remove("selected"));
+        seatDom.classList.add("selected");
+        selectSeat = seatName;
+    })
+
+    // 提交按钮 - 表单校验+弹出确认单
+    submitBtn.addEventListener("click", function() {
+        const userName = document.getElementById("userName").value.trim();
+        const userPhone = document.getElementById("userPhone").value.trim();
+        const travelTime = document.getElementById("travelTime").value;
+
+        // 校验
+        if (!userName) {
+            alert("请填写乘客姓名");
+            return;
+        }
+        if (!/^1[3-9]\d{9}$/.test(userPhone)) {
+            alert("请输入正确11位手机号");
+            return;
+        }
+        if (!travelTime) {
+            alert("请选择出行时间");
+            return;
+        }
+        if (!selectSeat) {
+            alert("请选择一个座位");
+            return;
+        }
+        // 防止前端绕过限制提交司机位
+        if (selectSeat === DRIVER_SEAT) {
+            alert("不可预约司机座位");
+            return;
+        }
+        // 填充确认单
+        confirmContent.innerHTML = `
+            <p>姓名：${userName}</p>
+            <p>联系电话：${userPhone}</p>
+            <p>出行时间：${travelTime.replace("T", " ")}</p>
+            <p>预约座位：${selectSeat}</p>
+        `;
+        modalMask.style.display = "flex";
+    })
+
+    // 关闭弹窗
+    cancelModal.addEventListener("click", () => modalMask.style.display = "none");
+
+    // 确认提交POST到QuickForm接口
+    sureSubmit.addEventListener("click", async function() {
+        const userName = document.getElementById("userName").value.trim();
+        const userPhone = document.getElementById("userPhone").value.trim();
+        const travelTime = document.getElementById("travelTime").value;
+        const submitData = {
+            name: userName,
+            phone: userPhone,
+            travelTime: travelTime,
+            seat: selectSeat
+        };
+        try {
+            const res = await fetch(API_BASE, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(submitData)
+            });
+            const result = await res.json();
+            alert("预约提交成功！");
+            // 关闭弹窗，清空表单，刷新座位
+            modalMask.style.display = "none";
+            document.getElementById("userName").value = "";
+            document.getElementById("userPhone").value = "";
+            document.getElementById("travelTime").value = "";
+            selectSeat = "";
+            refreshSeatStatus();
+        } catch (err) {
+            alert("提交失败，请检查网络后重试");
+            console.error("提交错误：", err);
+        }
+    })
+
+    // 页面初始化
+    refreshSeatStatus();
+    // 每5秒自动刷新座位占用状态
+    setInterval(refreshSeatStatus, 5000);
+</script>
+</body>
+</html>
